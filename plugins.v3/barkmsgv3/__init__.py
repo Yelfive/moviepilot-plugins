@@ -5,14 +5,11 @@ This implementation uses MoviePilot V3's SDK.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Any
 
-from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
 from app.sdk.plugin import _PluginBase
-from app.schemas.types import EventType
 
 from .core import Recipient, parse_recipients, select_recipients, accepted_response
 from .form import build_form, canonical_fallback, normalize_editor, server_settings, stored_rows
@@ -23,7 +20,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "Bark_A.png"
-    plugin_version = "1.2.2"
+    plugin_version = "1.2.3"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -122,17 +119,27 @@ class BarkMsgV3(_PluginBase):
             logger.warn("Bark V3 消息未获确认")
         return bool(ok)
 
-    @eventmanager.register(EventType.NoticeMessage)
-    def send(self, event: Event) -> None:
-        """Forward eligible broadcast messages; never disclose targeted messages."""
-        if not self.get_state() or not isinstance(event.event_data, Mapping):
+    def get_module(self) -> dict[str, Any]:
+        """Observe routed notifications without taking over other channels."""
+        return {"post_message": self.forward_message}
+
+    def forward_message(self, message: Any) -> None:
+        """The native hook receives the Message with its private route scope.
+
+        NoticeMessage only serializes the public fields, losing the host's
+        all/admin/user decision. Return None so other channels still run.
+        """
+        if not self.get_state():
             return
-        message = dict(event.event_data)
-        title = str(message.get("title") or "")
-        body = str(message.get("text") or "")
+        route_scope = getattr(message, "notification_route_scope", None)
+        if route_scope != "all":
+            return
+        payload = message.model_dump(exclude={"save_history"})
+        title = str(payload.get("title") or "")
+        body = str(payload.get("text") or "")
         if not title and not body:
             return
-        for recipient in select_recipients(self._recipients, message):
+        for recipient in select_recipients(self._recipients, payload, route_scope=route_scope):
             self._send(recipient, title, body)
 
     def stop_service(self) -> None:

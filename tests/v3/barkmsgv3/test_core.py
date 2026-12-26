@@ -25,8 +25,8 @@ class BarkTests(unittest.TestCase):
     def test_event_selects_precise_success(self):
         r = core.parse_recipients([entry("a", ["Organize"], device_key="a"),
                                    entry("b", ["organizeSuccess"], device_key="b")])
-        self.assertEqual(len(core.select_recipients(r, {"mtype": Events.Organize, "ctype": Content.OrganizeSuccess})), 2)
-        self.assertEqual(len(core.select_recipients(r, {"mtype": Events.Organize})), 1)
+        self.assertEqual(len(core.select_recipients(r, {"mtype": Events.Organize, "ctype": Content.OrganizeSuccess}, route_scope="all")), 2)
+        self.assertEqual(len(core.select_recipients(r, {"mtype": Events.Organize}, route_scope="all")), 1)
     def test_plain_values(self):
         self.assertEqual(core.event_keys({"type": "整理入库", "ctype": "organizeSuccess"}),
                          {"Organize", "organizeSuccess"})
@@ -34,13 +34,34 @@ class BarkTests(unittest.TestCase):
         r = core.parse_recipients([entry("a", ["Organize"])])
         for field, value in [("channel", "telegram"), ("userid", 42), ("private_delivery", True),
                              ("delivery_kind", "reply"), ("targets", {"some": "recipient"})]:
-            self.assertFalse(core.select_recipients(r, {"mtype": "Organize", field: value}))
+            self.assertFalse(core.select_recipients(r, {"mtype": "Organize", field: value}, route_scope="all"))
+    def test_download_broadcast_with_host_account_targets(self):
+        r = core.parse_recipients([entry("download", ["Download"], device_key="a"),
+                                   entry("precise", ["downloadAdded"], device_key="b"),
+                                   entry("organize", ["organizeSuccess"], device_key="c")])
+        message = {"mtype": "资源下载", "ctype": "downloadAdded", "targets":
+                   {"apppush": ("synthetic",), "webpush": ("synthetic",)}}
+        self.assertEqual([p.name for p in core.select_recipients(r, message, route_scope="all")],
+                         ["download", "precise"])
+        for scope in (None, "admin", "user"):
+            self.assertFalse(core.select_recipients(r, message, route_scope=scope))
+        self.assertFalse(core.select_recipients(r, {"mtype": "Download"}, route_scope="admin"))
+        self.assertFalse(core.select_recipients(r, {"mtype": "Download", "targets":
+                         {"apppush": ["synthetic"], "telegram": "private"}}, route_scope="all"))
+    def test_interactive_broadcast_is_not_forwarded(self):
+        r = core.parse_recipients([entry("a", ["Download"])])
+        for field, value in (("buttons", [[{"text": "Confirm"}]]),
+                             ("force_reply", True), ("original_message_id", 1),
+                             ("original_chat_id", "fake"), ("thread_id", "fake"),
+                             ("delivery_kind", "task_result"), ("delivery_kind", "authorization_receipt")):
+            self.assertFalse(core.select_recipients(r, {"mtype": "Download", field: value},
+                                                    route_scope="all"))
     def test_identical_destinations_deduplicated(self):
         r = core.parse_recipients([entry("a", ["Organize"]), entry("b", ["Organize"])])
-        self.assertEqual(len(core.select_recipients(r, {"mtype": "Organize"})), 1)
+        self.assertEqual(len(core.select_recipients(r, {"mtype": "Organize"}, route_scope="all")), 1)
     def test_disabled_and_empty_filter_not_sent(self):
         r = core.parse_recipients([entry("a", ["Organize"], enabled=False), entry("b", [])])
-        self.assertFalse(core.select_recipients(r, {"mtype": "Organize"}))
+        self.assertFalse(core.select_recipients(r, {"mtype": "Organize"}, route_scope="all"))
     def test_http_explicit(self):
         with self.assertRaises(ValueError):
             core.parse_recipients([entry("a", ["Organize"], server="http://localhost")])

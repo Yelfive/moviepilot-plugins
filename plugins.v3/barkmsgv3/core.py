@@ -92,19 +92,29 @@ def event_keys(message: dict) -> frozenset[str]:
     return frozenset(keys)
 
 
-def is_broadcast(message: dict) -> bool:
-    """Never forward private, targeted or interactive messages to global Bark recipients."""
+def is_broadcast(message: dict, *, route_scope: str | None = None) -> bool:
+    """Use the host's actual routing decision, never infer audience from targets."""
+    if route_scope != "all":
+        return False
+    targets = message.get("targets")
+    # V3's all-user route supplies AppPush/WebPush account identities even
+    # though the notification is a broadcast; do not accept arbitrary routes.
+    if targets and (not isinstance(targets, dict)
+                    or not set(targets).issubset({"apppush", "webpush"})):
+        return False
     return not (
-        message.get("channel") or message.get("userid") or message.get("targets")
+        message.get("channel") or message.get("userid")
         or message.get("private_delivery")
         or message.get("delivery_kind") in {"reply", "task_result", "authorization_receipt"}
         or message.get("original_chat_id") or message.get("thread_id")
+        or message.get("original_message_id") or message.get("buttons") or message.get("force_reply")
     )
 
 
-def select_recipients(recipients: tuple[Recipient, ...], message: dict) -> tuple[Recipient, ...]:
+def select_recipients(recipients: tuple[Recipient, ...], message: dict,
+                      *, route_scope: str | None = None) -> tuple[Recipient, ...]:
     """Select configured event matches and deduplicate identical devices."""
-    if not is_broadcast(message):
+    if not is_broadcast(message, route_scope=route_scope):
         return ()
     keys = event_keys(message)
     selected = []
