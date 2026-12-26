@@ -23,7 +23,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "bark.png"
-    plugin_version = "1.2.0"
+    plugin_version = "1.2.1"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"

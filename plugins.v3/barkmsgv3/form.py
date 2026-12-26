@@ -123,8 +123,8 @@ def _col(content: list[dict], md: int = 12) -> dict:
     return {"component": "VCol", "props": {"cols": 12, "md": md}, "content": content}
 
 
-def _row(*columns: dict) -> dict:
-    return {"component": "VRow", "content": list(columns)}
+def _row(*columns: dict, **props: Any) -> dict:
+    return {"component": "VRow", "props": props, "content": list(columns)}
 
 
 def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | None = None) -> tuple[list[dict], dict]:
@@ -188,17 +188,25 @@ def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | 
                               variant="outlined", density="comfortable",
                               hint="可多选；未选任何类型则不发送。选择类别（全部）已包含该类别的常见事件。",
                               **{"persistent-hint": True})])),
-            _row(_col([_field("VCheckbox", prefix + "override", "使用独立服务器", density="compact",
-                              **{"hide-details": True, "v-show": "advanced_overrides"})])),
-            _row(_col([_field("VTextField", prefix + "server", "独立 Bark 服务器地址",
-                              placeholder="https://api.day.app", variant="outlined", density="comfortable",
-                              **{"v-show": "advanced_overrides && " + prefix + "override"})])),
-            _row(_col([_field("VCheckbox", prefix + "allow_http", "允许此独立服务器使用内网 HTTP", density="compact",
-                              **{"hide-details": True, "v-show": "advanced_overrides && " + prefix + "override"})])),
         ]
         if not is_new:
-            sections.append(_row(_col([_field("VCheckbox", prefix + "delete", "保存时删除此接收人",
-                                              color="error", density="compact", **{"hide-details": True})])))
+            # Keep the deletion control next to the common recipient settings.
+            sections.append(_field("VCheckbox", prefix + "delete", "保存时删除此接收人",
+                                   color="error", density="compact",
+                                   **{"hide-details": True, "class": "mt-1"}))
+        # Hide the layout rows themselves, not just the input components:
+        # an empty grid row still reserves vertical space in Vuetify.
+        sections.extend([
+            _row(_col([_field("VCheckbox", prefix + "override", "使用独立服务器", density="compact",
+                              **{"hide-details": True})]),
+                 **{"v-show": "advanced_overrides"}),
+            _row(_col([_field("VTextField", prefix + "server", "独立 Bark 服务器地址",
+                              placeholder="https://api.day.app", variant="outlined", density="comfortable")]),
+                 **{"v-show": "advanced_overrides && " + prefix + "override"}),
+            _row(_col([_field("VCheckbox", prefix + "allow_http", "允许此独立服务器使用内网 HTTP", density="compact",
+                              **{"hide-details": True})]),
+                 **{"v-show": "advanced_overrides && " + prefix + "override"}),
+        ])
         panels.append({"component": "VExpansionPanel", "props": {"title": title, "elevation": 0},
                        "content": [{"component": "VExpansionPanelText", "content": sections}]})
     content = [

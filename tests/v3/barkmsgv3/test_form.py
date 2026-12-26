@@ -95,6 +95,19 @@ class EditorTests(unittest.TestCase):
             cfg.pop(key)
         result,_=normalize_editor(cfg)
         self.assertEqual(stored_rows(result),self.rows)
+    def test_recipient_layout_has_no_empty_advanced_rows_before_delete(self):
+        form, _ = build_form(self.rows, True)
+        panels = next(node for node in form[0]["content"] if node["component"] == "VExpansionPanels")
+        for i, panel in enumerate(panels["content"]):
+            sections = panel["content"][0]["content"]
+            event_row = sections[2]
+            self.assertEqual(event_row["content"][0]["content"][0]["props"]["model"], f"recipient_{i}_events")
+            if i < len(self.rows):
+                self.assertEqual(sections[3]["props"]["model"], f"recipient_{i}_delete")
+            advanced = sections[-3:]
+            self.assertEqual([row["props"]["v-show"] for row in advanced],
+                             ["advanced_overrides", f"advanced_overrides && recipient_{i}_override",
+                              f"advanced_overrides && recipient_{i}_override"])
     def test_collision_rejected(self):
         cfg=self.editor();cfg["recipient_1_name"]="Owner"
         with self.assertRaises(ValueError):normalize_editor(cfg)
