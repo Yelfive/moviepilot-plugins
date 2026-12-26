@@ -20,7 +20,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "Bark_A.png"
-    plugin_version = "1.2.3"
+    plugin_version = "1.2.4"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -132,7 +132,7 @@ class BarkMsgV3(_PluginBase):
         if not self.get_state():
             return
         route_scope = getattr(message, "notification_route_scope", None)
-        if route_scope != "all":
+        if route_scope not in {"all", "admin"}:
             return
         payload = message.model_dump(exclude={"save_history"})
         title = str(payload.get("title") or "")

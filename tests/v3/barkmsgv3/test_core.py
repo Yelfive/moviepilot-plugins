@@ -48,6 +48,20 @@ class BarkTests(unittest.TestCase):
         self.assertFalse(core.select_recipients(r, {"mtype": "Download"}, route_scope="admin"))
         self.assertFalse(core.select_recipients(r, {"mtype": "Download", "targets":
                          {"apppush": ["synthetic"], "telegram": "private"}}, route_scope="all"))
+    def test_admin_routes_only_to_opted_in_matching_recipients(self):
+        r = core.parse_recipients([entry("admin", ["SiteMessage", "Download"], device_key="a", receive_admin=True),
+                                   entry("normal", ["SiteMessage", "Download"], device_key="b"),
+                                   entry("unmatched", ["Organize"], device_key="c", receive_admin=True)])
+        admin = {"mtype": "站点", "targets": {"telegram": "synthetic", "apppush": "synthetic"}}
+        self.assertEqual([p.name for p in core.select_recipients(r, admin, route_scope="admin")], ["admin"])
+        self.assertFalse(core.select_recipients(r, admin, route_scope="user"))
+        self.assertFalse(core.select_recipients(r, {**admin, "private_delivery": True}, route_scope="admin"))
+        self.assertFalse(core.select_recipients(r, {**admin, "userid": 1}, route_scope="admin"))
+        broad = {"mtype": "Download", "targets": {"apppush": ("synthetic",)}}
+        self.assertEqual([p.name for p in core.select_recipients(r, broad, route_scope="all")],
+                         ["admin", "normal"])
+        with self.assertRaises(ValueError):
+            core.parse_recipients([entry("bad", ["Download"], receive_admin="true")])
     def test_interactive_broadcast_is_not_forwarded(self):
         r = core.parse_recipients([entry("a", ["Download"])])
         for field, value in (("buttons", [[{"text": "Confirm"}]]),

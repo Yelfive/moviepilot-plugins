@@ -54,6 +54,23 @@ class HostCallbackTests(unittest.TestCase):
                 self.forward(message)
             send.assert_not_called()
 
+    def test_admin_route_with_personal_channel_targets_requires_explicit_opt_in(self):
+        self.plugin._recipients = parse_recipients([
+            {"name": "admin", "server": "https://example.invalid", "device_key": "a",
+             "events": ["Download"], "receive_admin": True},
+            {"name": "normal", "server": "https://example.invalid", "device_key": "b",
+             "events": ["Download"]},
+        ])
+        message = self.message.model_copy(deep=True)
+        message.set_notification_route_scope("admin")
+        message.targets = {"telegram": "synthetic", "apppush": "synthetic"}
+        with patch.object(self.plugin, "_send") as send:
+            self.assertTrue(ModuleInvocationDispatcher.is_valid_empty(self.forward(message)))
+            self.assertEqual([c.args[0].name for c in send.call_args_list], ["admin"])
+            send.reset_mock()
+            message.private_delivery = True
+            self.forward(message)
+            send.assert_not_called()
     def test_explicit_private_delivery_never_leaks_even_with_all_scope(self):
         message = _notification_broadcast_message(self.message,
                      {"apppush": ("synthetic",)}, [])

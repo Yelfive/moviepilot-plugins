@@ -31,7 +31,7 @@
 
 - 通知类别：`Download`、`Organize`、`Subscribe`、`SiteMessage`、`MediaServer`、`Manual`、`Plugin`、`Agent`、`Other`。
 - 精确事件：`downloadAdded`、`organizeSuccess`、`subscribeAdded`、`subscribeComplete`、`pluginMessage`。
-- 同一接收人的事件采用 OR；空列表不发送。只转发 MoviePilot 路由范围为“所有用户”的通知；管理员或个人范围、指定设备、私聊、特定渠道和机器人交互消息不会被广播。宿主为所有用户自动补充的 AppPush/WebPush 目标不会阻碍 Bark 通知。
+- 同一接收人的事件采用 OR；空列表不发送。MoviePilot 的“所有用户”通知面向匹配消息类型的所有接收人；“管理员”通知仅发送给开启“接收管理员通知”（`receive_admin: true`，默认关闭）且匹配消息类型的接收人。个人范围、指定设备、私聊、特定渠道和机器人交互消息不会被转发。宿主为所有用户自动补充的 AppPush/WebPush 目标不会阻碍 Bark 通知。
 - 服务器 HTTP 200 且 Bark JSON 中整数 code=200 才记为接受，无法证明客户端已显示消息。不会记录设备 Key、完整 URL 或消息正文。
 
 MoviePilot V3 和 NAS-Tools 的通知类型不完全等价。旧版同时启用下载成功与失败时，可使用 `Download`；同时启用整理完成与失败时，可用 `Organize`；仅入库成功请使用 `organizeSuccess`。站点签到和刷流取决于 V3 对应功能及其消息事件。

@@ -89,10 +89,12 @@ def normalize_editor(config: dict) -> tuple[dict, bool]:
         if before and previous_server != server.rstrip("/") and not replacement:
             raise ValueError(f"接收人 {i + 1}：更换服务器后需重新填写设备 Key")
         device_key = replacement or str(before.get("device_key") or "")
+        receive_admin = config.get(prefix + "receive_admin", before.get("receive_admin", False))
         result.append({
             "name": name, "server": server, "device_key": device_key, "events": events,
             "enabled": config.get(prefix + "enabled", True),
             "allow_http": allow_http,
+            **({"receive_admin": receive_admin} if receive_admin is not False or "receive_admin" in before else {}),
         })
     parse_recipients(result)
     globals_saved = server_settings(result, {"default_server": global_server,
@@ -159,7 +161,8 @@ def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | 
         prefix = f"recipient_{i}_"
         title = "＋ 添加接收人（填写后保存）" if is_new else (
             f"{row.get('name', '未命名')} · {'已启用' if row.get('enabled', True) else '已停用'}"
-            f" · {len(row.get('events', []))} 项通知")
+            f" · {len(row.get('events', []))} 项通知"
+            + (" · 管理员" if row.get("receive_admin") is True else ""))
         model.update({
             prefix + "name": str(row.get("name") or ""),
             prefix + "server": str(row.get("server") or defaults["default_server"]),
@@ -169,6 +172,7 @@ def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | 
             prefix + "device_key": "",  # Never pre-populate a visible field with a secret.
             prefix + "events": list(row.get("events") or []),
             prefix + "enabled": bool(row.get("enabled", True)),
+            prefix + "receive_admin": row.get("receive_admin", False) is True,
             prefix + "allow_http": bool(row.get("allow_http", defaults["default_allow_http"])),
             prefix + "delete": False,
         })
@@ -189,6 +193,10 @@ def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | 
                               hint="可多选；未选任何类型则不发送。选择类别（全部）已包含该类别的常见事件。",
                               **{"persistent-hint": True})])),
         ]
+        sections.append(_field("VCheckbox", prefix + "receive_admin", "接收管理员通知",
+                               color="primary", density="compact",
+                               hint="仅在消息类型匹配时额外接收 MoviePilot 管理员范围通知",
+                               **{"persistent-hint": True, "class": "mt-1"}))
         if not is_new:
             # Keep the deletion control next to the common recipient settings.
             sections.append(_field("VCheckbox", prefix + "delete", "保存时删除此接收人",

@@ -102,12 +102,33 @@ class EditorTests(unittest.TestCase):
             sections = panel["content"][0]["content"]
             event_row = sections[2]
             self.assertEqual(event_row["content"][0]["content"][0]["props"]["model"], f"recipient_{i}_events")
+            self.assertEqual(sections[3]["props"]["model"], f"recipient_{i}_receive_admin")
             if i < len(self.rows):
-                self.assertEqual(sections[3]["props"]["model"], f"recipient_{i}_delete")
+                self.assertEqual(sections[4]["props"]["model"], f"recipient_{i}_delete")
             advanced = sections[-3:]
             self.assertEqual([row["props"]["v-show"] for row in advanced],
                              ["advanced_overrides", f"advanced_overrides && recipient_{i}_override",
                               f"advanced_overrides && recipient_{i}_override"])
+    def test_admin_permission_default_false_and_independent(self):
+        cfg = self.editor()
+        self.assertFalse(cfg["recipient_0_receive_admin"])
+        self.assertFalse(cfg["recipient_1_receive_admin"])
+        cfg["recipient_0_receive_admin"] = True
+        result, _ = normalize_editor(cfg)
+        rows = stored_rows(result)
+        self.assertIs(rows[0]["receive_admin"], True)
+        self.assertFalse(rows[1].get("receive_admin", False))
+        _, model = build_form(rows, True)
+        self.assertTrue(model["recipient_0_receive_admin"])
+        self.assertFalse(model["recipient_1_receive_admin"])
+        result, _ = normalize_editor({**model, "recipients": json.dumps(rows)})
+        self.assertEqual(stored_rows(result), rows)
+        model["recipient_0_receive_admin"] = False
+        result, _ = normalize_editor({**model, "recipients": json.dumps(rows)})
+        self.assertFalse(stored_rows(result)[0]["receive_admin"])
+        cfg["recipient_0_receive_admin"] = "yes"
+        with self.assertRaises(ValueError):
+            normalize_editor(cfg)
     def test_collision_rejected(self):
         cfg=self.editor();cfg["recipient_1_name"]="Owner"
         with self.assertRaises(ValueError):normalize_editor(cfg)

@@ -20,6 +20,7 @@ class Recipient:
     device_key: str = field(repr=False)
     events: frozenset[str]
     enabled: bool = True
+    receive_admin: bool = False
 
 
 def parse_recipients(value: str | list) -> tuple[Recipient, ...]:
@@ -66,7 +67,10 @@ def parse_recipients(value: str | list) -> tuple[Recipient, ...]:
         if not endpoint.endswith("/push"):
             endpoint += "/push"
         names.add(name)
-        recipients.append(Recipient(name, endpoint, key, frozenset(events), enabled))
+        receive_admin = item.get("receive_admin", False)
+        if not isinstance(receive_admin, bool):
+            invalid("receive_admin 必须是布尔值")
+        recipients.append(Recipient(name, endpoint, key, frozenset(events), enabled, receive_admin))
     return tuple(recipients)
 
 
@@ -92,15 +96,15 @@ def event_keys(message: dict) -> frozenset[str]:
     return frozenset(keys)
 
 
-def is_broadcast(message: dict, *, route_scope: str | None = None) -> bool:
+def is_forwardable(message: dict, *, route_scope: str | None = None) -> bool:
     """Use the host's actual routing decision, never infer audience from targets."""
-    if route_scope != "all":
+    if route_scope not in {"all", "admin"}:
         return False
     targets = message.get("targets")
     # V3's all-user route supplies AppPush/WebPush account identities even
     # though the notification is a broadcast; do not accept arbitrary routes.
     if targets and (not isinstance(targets, dict)
-                    or not set(targets).issubset({"apppush", "webpush"})):
+                    or (route_scope == "all" and not set(targets).issubset({"apppush", "webpush"}))):
         return False
     return not (
         message.get("channel") or message.get("userid")
@@ -114,13 +118,14 @@ def is_broadcast(message: dict, *, route_scope: str | None = None) -> bool:
 def select_recipients(recipients: tuple[Recipient, ...], message: dict,
                       *, route_scope: str | None = None) -> tuple[Recipient, ...]:
     """Select configured event matches and deduplicate identical devices."""
-    if not is_broadcast(message, route_scope=route_scope):
+    if not is_forwardable(message, route_scope=route_scope):
         return ()
     keys = event_keys(message)
     selected = []
     seen = set()
     for entry in recipients:
-        if not entry.enabled or not keys.intersection(entry.events):
+        if (not entry.enabled or not keys.intersection(entry.events)
+                or (route_scope == "admin" and not entry.receive_admin)):
             continue
         identity = (entry.server, entry.device_key)
         if identity not in seen:
