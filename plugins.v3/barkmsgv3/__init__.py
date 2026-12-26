@@ -23,7 +23,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "bark.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -95,11 +95,9 @@ class BarkMsgV3(_PluginBase):
         """Return admin configuration and safe, empty defaults."""
         return build_form(self._stored_rows, self._enabled, self._config_error)
 
-    def get_page(self) -> list[dict]:
-        """Display state only; never expose device Keys, endpoints, or titles."""
-        text = self._config_error or f"已配置 {len(self._recipients)} 个接收人；{'已启用' if self.get_state() else '未启用'}"
-        return [{"component": "VAlert", "props": {"type": "warning" if self._config_error else "info",
-                "variant": "tonal", "text": text}}]
+    def get_page(self) -> list[dict] | None:
+        """No detail page: opening the plugin should go directly to settings."""
+        pass
 
     @staticmethod
     def _send(recipient: Recipient, title: str, body: str) -> bool:
