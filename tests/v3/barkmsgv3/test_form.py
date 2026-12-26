@@ -15,7 +15,7 @@ for mod in ("core", "form"):
     loaded = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = loaded
     spec.loader.exec_module(loaded)
-from test_bark.form import normalize_editor, stored_rows, build_form, canonical_fallback
+from test_bark.form import normalize_editor, stored_rows, build_form, canonical_fallback, server_settings
 
 class EditorTests(unittest.TestCase):
     def setUp(self):
@@ -50,7 +50,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(rows[0]["device_key"], "FAKE_OWNER")
         self.assertNotIn("recipient_0_name", result)
     def test_server_change_needs_replacement_key(self):
-        cfg=self.editor();cfg["recipient_0_server"]="https://another.invalid"
+        cfg=self.editor();cfg["advanced_overrides"]=True;cfg["recipient_0_override"]=True;cfg["recipient_0_server"]="https://another.invalid"
         with self.assertRaises(ValueError):normalize_editor(cfg)
         cfg["recipient_0_device_key"]="FAKE_REPLACEMENT"
         result,_=normalize_editor(cfg)
@@ -65,6 +65,36 @@ class EditorTests(unittest.TestCase):
         result,changed=normalize_editor(self.old)
         self.assertFalse(changed)
         self.assertEqual(result,self.old)
+    def test_global_defaults_for_shared_server(self):
+        rows = [{**r, "server": "https://same.invalid", "allow_http": False} for r in self.rows]
+        _, model = build_form(rows, True)
+        self.assertEqual(model["default_server"], "https://same.invalid")
+        self.assertFalse(model["advanced_overrides"])
+        self.assertFalse(model["recipient_0_override"])
+        self.assertFalse(model["recipient_1_override"])
+        cfg = {**model, "recipients": json.dumps(rows)}
+        result, _ = normalize_editor(cfg)
+        self.assertEqual(stored_rows(result), rows)
+        cfg["default_server"] = "https://different.invalid"
+        with self.assertRaises(ValueError):
+            normalize_editor(cfg)
+        cfg["recipient_0_device_key"] = "NEW_A"
+        cfg["recipient_1_device_key"] = "NEW_B"
+        result, _ = normalize_editor(cfg)
+        self.assertTrue(all(r["server"] == "https://different.invalid" for r in stored_rows(result)))
+    def test_heterogeneous_servers_remain_overrides(self):
+        _,model = build_form(self.rows, True)
+        self.assertTrue(model["advanced_overrides"])
+        self.assertTrue(model["recipient_1_override"])
+        self.assertFalse(model["recipient_0_override"])
+        result, _ = normalize_editor(self.editor())
+        self.assertEqual(stored_rows(result),self.rows)
+    def test_old_editor_format(self):
+        cfg = self.editor()
+        for key in ("default_server", "default_allow_http", "advanced_overrides"):
+            cfg.pop(key)
+        result,_=normalize_editor(cfg)
+        self.assertEqual(stored_rows(result),self.rows)
     def test_collision_rejected(self):
         cfg=self.editor();cfg["recipient_1_name"]="Owner"
         with self.assertRaises(ValueError):normalize_editor(cfg)

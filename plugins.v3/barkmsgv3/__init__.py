@@ -15,7 +15,7 @@ from app.sdk.plugin import _PluginBase
 from app.schemas.types import EventType
 
 from .core import Recipient, parse_recipients, select_recipients, accepted_response
-from .form import build_form, canonical_fallback, normalize_editor, stored_rows
+from .form import build_form, canonical_fallback, normalize_editor, server_settings, stored_rows
 
 
 class BarkMsgV3(_PluginBase):
@@ -23,7 +23,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "bark.png"
-    plugin_version = "1.1.1"
+    plugin_version = "1.2.0"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -34,6 +34,7 @@ class BarkMsgV3(_PluginBase):
     _recipients: tuple[Recipient, ...] = ()
     _config_error: str = ""
     _stored_rows: list[dict] = []
+    _server_settings: dict = {}
 
     def init_plugin(self, config: dict | None = None) -> None:
         """Load settings; fail closed on invalid recipient configuration."""
@@ -42,11 +43,12 @@ class BarkMsgV3(_PluginBase):
         self._recipients = ()
         self._stored_rows = []
         self._config_error = ""
-        self._stored_rows = []
+        self._server_settings = {}
         try:
             config, changed = normalize_editor(config)
             self._recipients = parse_recipients(config.get("recipients") or "[]")
             self._stored_rows = stored_rows(config)
+            self._server_settings = server_settings(self._stored_rows, config)
             if changed:
                 if not self.update_config(config):
                     logger.warn("Bark V3 表单配置保存未确认")
@@ -59,6 +61,7 @@ class BarkMsgV3(_PluginBase):
                 fallback = canonical_fallback(config)
                 self._recipients = parse_recipients(fallback["recipients"])
                 self._stored_rows = stored_rows(fallback)
+                self._server_settings = server_settings(self._stored_rows, fallback)
                 self._enabled = bool(fallback["enabled"])
                 self.update_config(fallback)
             except (ValueError, TypeError):
@@ -93,7 +96,7 @@ class BarkMsgV3(_PluginBase):
 
     def get_form(self) -> tuple[list[dict], dict[str, Any]]:
         """Return admin configuration and safe, empty defaults."""
-        return build_form(self._stored_rows, self._enabled, self._config_error)
+        return build_form(self._stored_rows, self._enabled, self._config_error, self._server_settings)
 
     def get_page(self) -> list[dict] | None:
         """No detail page: opening the plugin should go directly to settings."""

@@ -25,6 +25,30 @@ def stored_rows(config: dict) -> list[dict]:
     return json.loads(raw) if isinstance(raw, str) else raw
 
 
+def server_settings(rows: list[dict], config: dict | None = None) -> dict:
+    """Infer a common server from old configs and retain intentional server overrides."""
+    config = config or {}
+    if rows:
+        common = max(
+            ((str(row.get("server") or "").rstrip("/"), bool(row.get("allow_http", False))) for row in rows),
+            key=lambda pair: sum(
+                str(row.get("server") or "").rstrip("/") == pair[0]
+                and bool(row.get("allow_http", False)) == pair[1] for row in rows
+            ),
+        )
+        first = next(row for row in rows if str(row.get("server") or "").rstrip("/") == common[0]
+                     and bool(row.get("allow_http", False)) == common[1])
+        default_server, default_http = str(first["server"]), common[1]
+    else:
+        default_server, default_http = "https://api.day.app", False
+    default_server = str(config.get("default_server") or default_server)
+    default_http = bool(config.get("default_allow_http", default_http))
+    different = any(str(row.get("server") or "").rstrip("/") != default_server.rstrip("/")
+                    or bool(row.get("allow_http", False)) != default_http for row in rows)
+    return {"default_server": default_server, "default_allow_http": default_http,
+            "advanced_overrides": bool(config.get("advanced_overrides", False)) or different}
+
+
 def normalize_editor(config: dict) -> tuple[dict, bool]:
     """Convert named form fields to canonical recipient JSON; keep API compatibility."""
     indexes = sorted({int(match.group(1)) for key in config
@@ -34,6 +58,16 @@ def normalize_editor(config: dict) -> tuple[dict, bool]:
     old = stored_rows(config)
     if indexes != list(range(len(indexes))) or len(indexes) > 51 or len(indexes) < len(old):
         raise ValueError("接收人编辑表单不完整，请重新打开设置")
+    has_global = "default_server" in config
+    global_server = str(config.get("default_server") or "").strip()
+    global_http = config.get("default_allow_http", False)
+    advanced = config.get("advanced_overrides") is True
+    if has_global:
+        # Validate global settings even when no recipients have been configured yet.
+        if not isinstance(global_http, bool):
+            raise ValueError("全局 HTTP 开关无效")
+        parse_recipients([{"name": "validation", "server": global_server,
+                           "device_key": "validation", "events": [], "allow_http": global_http}])
     result = []
     for i in indexes:
         prefix = f"recipient_{i}_"
@@ -41,7 +75,12 @@ def normalize_editor(config: dict) -> tuple[dict, bool]:
         if config.get(prefix + "delete") is True:
             continue
         name = str(config.get(prefix + "name") or "").strip()
-        server = str(config.get(prefix + "server") or "").strip()
+        override = not has_global or (advanced and config.get(prefix + "override") is True)
+        if override:
+            server = str(config.get(prefix + "server") or "").strip()
+            allow_http = config.get(prefix + "allow_http", False)
+        else:
+            server, allow_http = global_server, global_http
         replacement = str(config.get(prefix + "device_key") or "").strip()
         events = config.get(prefix + "events", [])
         if not before and not name and not replacement and not events:
@@ -53,10 +92,14 @@ def normalize_editor(config: dict) -> tuple[dict, bool]:
         result.append({
             "name": name, "server": server, "device_key": device_key, "events": events,
             "enabled": config.get(prefix + "enabled", True),
-            "allow_http": config.get(prefix + "allow_http", False),
+            "allow_http": allow_http,
         })
     parse_recipients(result)
+    globals_saved = server_settings(result, {"default_server": global_server,
+                                           "default_allow_http": global_http,
+                                           "advanced_overrides": advanced} if has_global else None)
     return {
+        **globals_saved,
         "enabled": bool(config.get("enabled")),
         "recipients": json.dumps(result, ensure_ascii=False, indent=2),
         "test_recipient": str(config.get("test_recipient") or "").strip(),
@@ -67,7 +110,7 @@ def normalize_editor(config: dict) -> tuple[dict, bool]:
 def canonical_fallback(config: dict) -> dict:
     """Retain the last saved recipients on rejected editor submissions; never send a test."""
     rows = stored_rows(config)
-    return {"enabled": bool(config.get("enabled")),
+    return {**server_settings(rows), "enabled": bool(config.get("enabled")),
             "recipients": json.dumps(rows, ensure_ascii=False, indent=2),
             "test_recipient": str(config.get("test_recipient") or ""), "test_once": False}
 
@@ -84,16 +127,29 @@ def _row(*columns: dict) -> dict:
     return {"component": "VRow", "content": list(columns)}
 
 
-def build_form(rows: list[dict], enabled: bool, error: str = "") -> tuple[list[dict], dict]:
+def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | None = None) -> tuple[list[dict], dict]:
     """Build expandable recipient cards using the host's own Vuetify theme."""
+    defaults = server_settings(rows, config)
     model: dict[str, Any] = {"enabled": enabled, "recipients": "[]",
-                             "test_recipient": "", "test_once": False}
+                             "test_recipient": "", "test_once": False, **defaults}
     active_count = sum(bool(row.get("enabled", True)) and bool(row.get("events")) for row in rows)
     overview = [
         {"component": "VAlert", "props": {"type": "success" if enabled and active_count else "info",
             "variant": "tonal", "class": "mb-3",
             "text": f"已配置 {len(rows)} 个接收人 · {active_count} 个接收人启用通知 · {'运行中' if enabled and active_count else '已暂停'}"}},
         _field("VSwitch", "enabled", "启用 Bark 消息通知", color="primary", inset=True),
+        {"component": "VCard", "props": {"title": "全局服务器设置", "variant": "outlined", "class": "mb-4"},
+         "content": [{"component": "VCardText", "content": [
+             _field("VTextField", "default_server", "Bark 服务器地址",
+                    placeholder="https://api.day.app", variant="outlined", density="comfortable",
+                    hint="默认供所有接收人使用；更换服务器时需重新填写对应的设备 Key",
+                    **{"persistent-hint": True, "prepend-inner-icon": "mdi-server-network"}),
+             _field("VCheckbox", "default_allow_http", "允许可信内网 HTTP（不加密）",
+                    density="compact", **{"hide-details": True}),
+             _field("VCheckbox", "advanced_overrides", "高级：允许个别接收人使用独立服务器",
+                    density="compact", **{"hide-details": True}),
+         ]}]},
+
     ]
     if error:
         overview.insert(0, {"component": "VAlert", "props": {"type": "error", "variant": "tonal", "text": error}})
@@ -106,11 +162,14 @@ def build_form(rows: list[dict], enabled: bool, error: str = "") -> tuple[list[d
             f" · {len(row.get('events', []))} 项通知")
         model.update({
             prefix + "name": str(row.get("name") or ""),
-            prefix + "server": str(row.get("server") or "https://api.day.app"),
+            prefix + "server": str(row.get("server") or defaults["default_server"]),
+            prefix + "override": bool(row) and (
+                str(row.get("server") or "").rstrip("/") != defaults["default_server"].rstrip("/")
+                or bool(row.get("allow_http", False)) != defaults["default_allow_http"]),
             prefix + "device_key": "",  # Never pre-populate a visible field with a secret.
             prefix + "events": list(row.get("events") or []),
             prefix + "enabled": bool(row.get("enabled", True)),
-            prefix + "allow_http": bool(row.get("allow_http", False)),
+            prefix + "allow_http": bool(row.get("allow_http", defaults["default_allow_http"])),
             prefix + "delete": False,
         })
         sections = [
@@ -119,9 +178,6 @@ def build_form(rows: list[dict], enabled: bool, error: str = "") -> tuple[list[d
                             variant="outlined", density="comfortable")], 6),
                 _col([_field("VSwitch", prefix + "enabled", "接收通知", color="primary", inset=True)], 6),
             ),
-            _row(_col([_field("VTextField", prefix + "server", "Bark 服务器地址",
-                              placeholder="https://api.day.app", variant="outlined", density="comfortable",
-                              **{"prepend-inner-icon": "mdi-server-network"})])),
             _row(_col([_field("VTextField", prefix + "device_key", "设备 Key", type="password",
                               autocomplete="new-password", variant="outlined", density="comfortable",
                               placeholder="请输入设备 Key" if is_new else "已保存 · 留空保持原 Key",
@@ -132,8 +188,13 @@ def build_form(rows: list[dict], enabled: bool, error: str = "") -> tuple[list[d
                               variant="outlined", density="comfortable",
                               hint="可多选；未选任何类型则不发送。选择类别（全部）已包含该类别的常见事件。",
                               **{"persistent-hint": True})])),
-            _row(_col([_field("VCheckbox", prefix + "allow_http", "允许可信内网 HTTP（不加密）", density="compact",
-                              **{"hide-details": True})])),
+            _row(_col([_field("VCheckbox", prefix + "override", "使用独立服务器", density="compact",
+                              **{"hide-details": True, "v-show": "advanced_overrides"})])),
+            _row(_col([_field("VTextField", prefix + "server", "独立 Bark 服务器地址",
+                              placeholder="https://api.day.app", variant="outlined", density="comfortable",
+                              **{"v-show": "advanced_overrides && " + prefix + "override"})])),
+            _row(_col([_field("VCheckbox", prefix + "allow_http", "允许此独立服务器使用内网 HTTP", density="compact",
+                              **{"hide-details": True, "v-show": "advanced_overrides && " + prefix + "override"})])),
         ]
         if not is_new:
             sections.append(_row(_col([_field("VCheckbox", prefix + "delete", "保存时删除此接收人",
@@ -145,7 +206,7 @@ def build_form(rows: list[dict], enabled: bool, error: str = "") -> tuple[list[d
         {"component": "VExpansionPanels", "props": {"variant": "accordion", "multiple": True, "class": "mb-4"},
          "content": panels},
         {"component": "VAlert", "props": {"type": "info", "variant": "tonal",
-          "text": "展开接收人可修改通知类型、地址及启用状态；在“添加接收人”中填写并保存即可新增。设备 Key 默认不显示。"}},
+          "text": "展开接收人可修改设备 Key、通知类型及启用状态；在“添加接收人”中填写并保存即可新增。设备 Key 默认不显示。"}},
         {"component": "VExpansionPanels", "props": {"variant": "accordion", "class": "mt-4"},
          "content": [{"component": "VExpansionPanel", "props": {"title": "发送测试通知", "elevation": 0},
             "content": [{"component": "VExpansionPanelText", "content": [
