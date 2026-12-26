@@ -20,7 +20,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "Bark_A.png"
-    plugin_version = "1.2.4"
+    plugin_version = "1.2.5"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -123,11 +123,13 @@ class BarkMsgV3(_PluginBase):
         """Observe routed notifications without taking over other channels."""
         return {"post_message": self.forward_message}
 
-    def forward_message(self, message: Any) -> None:
+    def forward_message(self, message: Any, **kwargs: Any) -> None:
         """The native hook receives the Message with its private route scope.
 
         NoticeMessage only serializes the public fields, losing the host's
-        all/admin/user decision. Return None so other channels still run.
+        all/admin/user decision. Only consume the already-rendered Message;
+        the host may supply template variables such as current_time.
+        Return None so other channels still run.
         """
         if not self.get_state():
             return
