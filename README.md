@@ -1,0 +1,46 @@
+# MoviePilot V3 Bark 通知插件
+
+基于 [MoviePilot 旧版 BarkMsg](https://github.com/jxxghp/MoviePilot-Plugins/tree/main/plugins/barkmsg) 的设计思路，为 MoviePilot V3 实现独立的 Bark 通知插件，支持每个接收人选择不同的通知类型。原作者 jxxghp。
+
+## 使用
+
+1. 在 MoviePilot V3 插件市场设置中添加本仓库地址，刷新插件源，安装 **Bark 消息通知 (V3)**。
+2. 在插件设置中的接收人配置填写 JSON 数组。示例仅为虚构数据；实际设备 Key 请通过管理员页面填写，**不要提交到 Git 仓库**。
+3. 勾选启用插件。需要测试时填写某一个已配置的接收人名称，并打开单次测试开关后保存；不会向其余设备发送测试消息。
+
+```json
+[
+  {
+    "name": "Owner",
+    "server": "https://api.day.app",
+    "device_key": "REPLACE_WITH_YOUR_DEVICE_KEY",
+    "events": ["Download", "Organize", "Subscribe", "SiteMessage", "MediaServer", "Manual", "Plugin", "Other"]
+  },
+  {
+    "name": "Library updates",
+    "server": "https://api.day.app",
+    "device_key": "REPLACE_WITH_ANOTHER_KEY",
+    "events": ["organizeSuccess"]
+  }
+]
+```
+
+每个接收人支持可选的 `enabled: false` 来暂时停用。HTTP 仅适用于可信的内网自托管 Bark 服务：需显式填写 `"allow_http": true`，HTTP 不加密，请优先使用 HTTPS。HTTPS 证书始终校验，禁止重定向，不自动重发结果不明的消息。
+
+### 事件筛选
+
+- 通知类别：`Download`、`Organize`、`Subscribe`、`SiteMessage`、`MediaServer`、`Manual`、`Plugin`、`Agent`、`Other`。
+- 精确事件：`downloadAdded`、`organizeSuccess`、`subscribeAdded`、`subscribeComplete`、`pluginMessage`。
+- 同一接收人的事件采用 OR；空列表不发送。指定设备、私聊、特定渠道和机器人交互消息不会被广播。
+- 服务器 HTTP 200 且 Bark JSON 中整数 code=200 才记为接受，无法证明客户端已显示消息。不会记录设备 Key、完整 URL 或消息正文。
+
+MoviePilot V3 和 NAS-Tools 的通知类型不完全等价。旧版同时启用下载成功与失败时，可使用 `Download`；同时启用整理完成与失败时，可用 `Organize`；仅入库成功请使用 `organizeSuccess`。站点签到和刷流取决于 V3 对应功能及其消息事件。
+
+## 开发测试
+
+```sh
+python3 -m unittest discover -s tests/v3/barkmsgv3 -v
+python3 -m compileall -q plugins.v3/barkmsgv3
+```
+
+GPL-3.0。原始插件由 jxxghp 开发。

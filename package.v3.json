@@ -1,0 +1,16 @@
+{
+  "BarkMsgV3": {
+    "name": "Bark 消息通知 (V3)",
+    "description": "Bark 通知，支持多个接收人及独立的消息类型。",
+    "labels": "消息通知",
+    "version": "1.0.0",
+    "icon": "bark.png",
+    "author": "yelfive",
+    "level": 1,
+    "release": true,
+    "system_version": ">=3.3.10",
+    "history": {
+      "v1.0.0": "MoviePilot V3 独立接收人与事件筛选，HTTPS 校验、发送回执与脱敏日志。"
+    }
+  }
+}
