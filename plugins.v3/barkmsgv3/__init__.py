@@ -15,6 +15,7 @@ from app.sdk.plugin import _PluginBase
 from app.schemas.types import EventType
 
 from .core import Recipient, parse_recipients, select_recipients, accepted_response
+from .form import build_form, canonical_fallback, normalize_editor, stored_rows
 
 
 class BarkMsgV3(_PluginBase):
@@ -22,7 +23,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "bark.png"
-    plugin_version = "1.0.1"
+    plugin_version = "1.1.0"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -32,18 +33,36 @@ class BarkMsgV3(_PluginBase):
     _enabled: bool = False
     _recipients: tuple[Recipient, ...] = ()
     _config_error: str = ""
+    _stored_rows: list[dict] = []
 
     def init_plugin(self, config: dict | None = None) -> None:
         """Load settings; fail closed on invalid recipient configuration."""
         config = config or {}
         self._enabled = False
         self._recipients = ()
+        self._stored_rows = []
         self._config_error = ""
+        self._stored_rows = []
         try:
+            config, changed = normalize_editor(config)
             self._recipients = parse_recipients(config.get("recipients") or "[]")
+            self._stored_rows = stored_rows(config)
+            if changed:
+                if not self.update_config(config):
+                    logger.warn("Bark V3 表单配置保存未确认")
+                    self._config_error = "配置保存未确认，请重新打开设置"
+                    return
         except ValueError as exc:
             self._config_error = str(exc)
-            logger.warn("Bark V3 配置无效；请检查插件设置")
+            logger.warn("Bark V3 配置无效；保留已保存的有效接收人")
+            try:
+                fallback = canonical_fallback(config)
+                self._recipients = parse_recipients(fallback["recipients"])
+                self._stored_rows = stored_rows(fallback)
+                self._enabled = bool(fallback["enabled"])
+                self.update_config(fallback)
+            except (ValueError, TypeError):
+                pass
             return
         self._enabled = bool(config.get("enabled"))
         if config.get("test_once"):
@@ -74,17 +93,7 @@ class BarkMsgV3(_PluginBase):
 
     def get_form(self) -> tuple[list[dict], dict[str, Any]]:
         """Return admin configuration and safe, empty defaults."""
-        return [
-            {"component": "VForm", "content": [
-                {"component": "VSwitch", "props": {"model": "enabled", "label": "启用插件"}},
-                {"component": "VAlert", "props": {"type": "info", "variant": "tonal",
-                    "text": "在 JSON 数组中配置接收人。每人需 name、server、device_key、events；HTTP 内网需 allow_http=true。设备 Key 请勿截图或分享。"}},
-                {"component": "VTextarea", "props": {"model": "recipients", "label": "接收人配置（JSON）",
-                    "rows": 12, "auto-grow": True, "placeholder": "[]"}},
-                {"component": "VTextField", "props": {"model": "test_recipient", "label": "测试接收人名称（精确匹配）"}},
-                {"component": "VSwitch", "props": {"model": "test_once", "label": "保存后只向指定接收人发送一次测试通知"}},
-            ]}
-        ], {"enabled": False, "recipients": "[]", "test_recipient": "", "test_once": False}
+        return build_form(self._stored_rows, self._enabled, self._config_error)
 
     def get_page(self) -> list[dict]:
         """Display state only; never expose device Keys, endpoints, or titles."""
@@ -129,3 +138,4 @@ class BarkMsgV3(_PluginBase):
         """Stop forwarding and release the in-memory configuration."""
         self._enabled = False
         self._recipients = ()
+        self._stored_rows = []
