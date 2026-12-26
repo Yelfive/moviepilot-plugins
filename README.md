@@ -44,3 +44,11 @@ python3 -m compileall -q plugins.v3/barkmsgv3
 ```
 
 GPL-3.0。原始插件由 jxxghp 开发。
+
+## 自动发布
+
+更新插件代码中的 `plugin_version`，并在 `package.v3.json` 同步更新版本号及对应的 `history` 记录。推送到 `main` 后，GitHub Actions 先运行测试和版本校验，再为尚未发布的当前版本创建 GitHub Release（例如 `barkmsgv3-v1.2.0`），使用该版本的更新说明，Tag 指向测试通过的提交。重复运行不会覆盖已有 Release 或移动 Tag。
+
+Release 用于版本记录与源码归档；MoviePilot 市场仍按源码安装（`release: false`），不依赖 Release 附件。不需要个人访问令牌。
+
+本地检查：`python3 scripts/release_plugins.py --dry-run`。

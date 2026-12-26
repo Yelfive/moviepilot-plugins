@@ -1,0 +1,39 @@
+name: Publish plugin releases
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.v3.json
+      - scripts/release_plugins.py
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests/v3/barkmsgv3 -v
+      - run: python3 -m unittest discover -s tests -p test_release_plugins.py -v
+      - run: python3 scripts/release_plugins.py --dry-run
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create missing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_plugins.py
