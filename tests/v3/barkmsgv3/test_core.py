@@ -30,6 +30,16 @@ class BarkTests(unittest.TestCase):
     def test_plain_values(self):
         self.assertEqual(core.event_keys({"type": "整理入库", "ctype": "organizeSuccess"}),
                          {"Organize", "organizeSuccess"})
+    def test_low_share_ratio_warning_exact_category_and_marker(self):
+        title = "〖站点分享率低预警〗"
+        for category in ("SiteMessage", "站点"):
+            for value in (title, "[instance] " + title):
+                self.assertTrue(core.is_low_share_ratio_warning({"mtype": category, "title": value}))
+        for message in ({"mtype": "SiteMessage", "title": "站点新消息", "text": title},
+                        {"mtype": "Download", "title": title},
+                        {"mtype": "SiteMessage", "title": "分享率报告"}):
+            self.assertFalse(core.is_low_share_ratio_warning(message))
+
     def test_private_messages_skipped(self):
         r = core.parse_recipients([entry("a", ["Organize"])])
         for field, value in [("channel", "telegram"), ("userid", 42), ("private_delivery", True),

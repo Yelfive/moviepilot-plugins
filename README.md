@@ -29,6 +29,8 @@
 
 ### 事件筛选
 
+- 全局开关「关闭低分享率提醒」默认关闭；开启后仅屏蔽 MoviePilot 自带的低分享率预警，各接收人的其他站点通知及其他渠道不受影响。
+
 - 通知类别：`Download`、`Organize`、`Subscribe`、`SiteMessage`、`MediaServer`、`Manual`、`Plugin`、`Agent`、`Other`。
 - 精确事件：`downloadAdded`、`organizeSuccess`、`subscribeAdded`、`subscribeComplete`、`pluginMessage`。
 - 同一接收人的事件采用 OR；空列表不发送。MoviePilot 的“所有用户”通知面向匹配消息类型的所有接收人；“管理员”通知仅发送给开启“接收管理员通知”（`receive_admin: true`，默认关闭）且匹配消息类型的接收人。个人范围、指定设备、私聊、特定渠道和机器人交互消息不会被转发。宿主为所有用户自动补充的 AppPush/WebPush 目标不会阻碍 Bark 通知。

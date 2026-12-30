@@ -11,8 +11,8 @@ from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
 from app.sdk.plugin import _PluginBase
 
-from .core import Recipient, parse_recipients, select_recipients, accepted_response
-from .form import build_form, canonical_fallback, normalize_editor, server_settings, stored_rows
+from .core import Recipient, parse_recipients, select_recipients, accepted_response, is_low_share_ratio_warning
+from .form import build_form, canonical_fallback, normalize_editor, server_settings, stored_rows, suppress_low_share_ratio
 
 
 class BarkMsgV3(_PluginBase):
@@ -20,7 +20,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "Bark_A.png"
-    plugin_version = "1.2.5"
+    plugin_version = "1.2.6"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -28,6 +28,7 @@ class BarkMsgV3(_PluginBase):
     auth_level = 1
 
     _enabled: bool = False
+    _suppress_low_share_ratio: bool = False
     _recipients: tuple[Recipient, ...] = ()
     _config_error: str = ""
     _stored_rows: list[dict] = []
@@ -37,6 +38,7 @@ class BarkMsgV3(_PluginBase):
         """Load settings; fail closed on invalid recipient configuration."""
         config = config or {}
         self._enabled = False
+        self._suppress_low_share_ratio = False
         self._recipients = ()
         self._stored_rows = []
         self._config_error = ""
@@ -46,6 +48,7 @@ class BarkMsgV3(_PluginBase):
             self._recipients = parse_recipients(config.get("recipients") or "[]")
             self._stored_rows = stored_rows(config)
             self._server_settings = server_settings(self._stored_rows, config)
+            self._suppress_low_share_ratio = suppress_low_share_ratio(config)
             if changed:
                 if not self.update_config(config):
                     logger.warn("Bark V3 表单配置保存未确认")
@@ -59,6 +62,7 @@ class BarkMsgV3(_PluginBase):
                 self._recipients = parse_recipients(fallback["recipients"])
                 self._stored_rows = stored_rows(fallback)
                 self._server_settings = server_settings(self._stored_rows, fallback)
+                self._suppress_low_share_ratio = suppress_low_share_ratio(fallback)
                 self._enabled = bool(fallback["enabled"])
                 self.update_config(fallback)
             except (ValueError, TypeError):
@@ -93,7 +97,8 @@ class BarkMsgV3(_PluginBase):
 
     def get_form(self) -> tuple[list[dict], dict[str, Any]]:
         """Return admin configuration and safe, empty defaults."""
-        return build_form(self._stored_rows, self._enabled, self._config_error, self._server_settings)
+        return build_form(self._stored_rows, self._enabled, self._config_error, {**self._server_settings,
+                          "suppress_low_share_ratio": self._suppress_low_share_ratio})
 
     def get_page(self) -> list[dict] | None:
         """No detail page: opening the plugin should go directly to settings."""
@@ -137,6 +142,8 @@ class BarkMsgV3(_PluginBase):
         if route_scope not in {"all", "admin"}:
             return
         payload = message.model_dump(exclude={"save_history"})
+        if self._suppress_low_share_ratio and is_low_share_ratio_warning(payload):
+            return
         title = str(payload.get("title") or "")
         body = str(payload.get("text") or "")
         if not title and not body:
@@ -147,5 +154,6 @@ class BarkMsgV3(_PluginBase):
     def stop_service(self) -> None:
         """Stop forwarding and release the in-memory configuration."""
         self._enabled = False
+        self._suppress_low_share_ratio = False
         self._recipients = ()
         self._stored_rows = []

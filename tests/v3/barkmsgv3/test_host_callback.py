@@ -114,3 +114,26 @@ class HostCallbackTests(unittest.TestCase):
                                 current_time="2026-12-26 22:17:50")
             errors.assert_not_called()
             send.assert_not_called()
+
+    def test_global_ratio_filter_skips_only_builtin_warning(self):
+        self.plugin._recipients = parse_recipients([
+            {"name": "site", "server": "https://example.invalid", "device_key": "a",
+             "events": ["SiteMessage", "Download"], "receive_admin": True},
+        ])
+        title = "〖站点分享率低预警〗"
+        warning = Message(mtype=MessageType.SiteMessage, title=title, text="Offline test")
+        ordinary = Message(mtype=MessageType.SiteMessage, title="站点新消息", text="Offline test")
+        for scope in ("all", "admin"):
+            for message in (warning, ordinary, self.message):
+                message.set_notification_route_scope(scope)
+            with patch.object(self.plugin, "_send") as send:
+                self.plugin._suppress_low_share_ratio = False
+                self.forward(warning)
+                send.assert_called_once()
+                send.reset_mock()
+                self.plugin._suppress_low_share_ratio = True
+                self.forward(warning)
+                send.assert_not_called()
+                self.forward(ordinary)
+                self.forward(self.message)
+                self.assertEqual(send.call_count, 2)

@@ -129,6 +129,20 @@ class EditorTests(unittest.TestCase):
         cfg["recipient_0_receive_admin"] = "yes"
         with self.assertRaises(ValueError):
             normalize_editor(cfg)
+    def test_global_ratio_filter_survives_form_save_and_fallback(self):
+        _, model = build_form(self.rows, True)
+        self.assertFalse(model["suppress_low_share_ratio"])
+        cfg = self.editor()
+        cfg["suppress_low_share_ratio"] = True
+        result, _ = normalize_editor(cfg)
+        self.assertTrue(result["suppress_low_share_ratio"])
+        self.assertEqual(stored_rows(result), self.rows)
+        self.assertTrue(canonical_fallback(cfg)["suppress_low_share_ratio"])
+        _, model = build_form(self.rows, True, config=result)
+        self.assertTrue(model["suppress_low_share_ratio"])
+        cfg["suppress_low_share_ratio"] = False
+        self.assertFalse(normalize_editor(cfg)[0]["suppress_low_share_ratio"])
+
     def test_collision_rejected(self):
         cfg=self.editor();cfg["recipient_1_name"]="Owner"
         with self.assertRaises(ValueError):normalize_editor(cfg)

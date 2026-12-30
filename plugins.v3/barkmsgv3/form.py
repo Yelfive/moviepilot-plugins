@@ -49,6 +49,11 @@ def server_settings(rows: list[dict], config: dict | None = None) -> dict:
             "advanced_overrides": bool(config.get("advanced_overrides", False)) or different}
 
 
+def suppress_low_share_ratio(config: dict | None) -> bool:
+    """Opt-in suppression; absent fields keep legacy behavior."""
+    return (config or {}).get("suppress_low_share_ratio") is True
+
+
 def normalize_editor(config: dict) -> tuple[dict, bool]:
     """Convert named form fields to canonical recipient JSON; keep API compatibility."""
     indexes = sorted({int(match.group(1)) for key in config
@@ -102,6 +107,7 @@ def normalize_editor(config: dict) -> tuple[dict, bool]:
                                            "advanced_overrides": advanced} if has_global else None)
     return {
         **globals_saved,
+        "suppress_low_share_ratio": suppress_low_share_ratio(config),
         "enabled": bool(config.get("enabled")),
         "recipients": json.dumps(result, ensure_ascii=False, indent=2),
         "test_recipient": str(config.get("test_recipient") or "").strip(),
@@ -113,6 +119,7 @@ def canonical_fallback(config: dict) -> dict:
     """Retain the last saved recipients on rejected editor submissions; never send a test."""
     rows = stored_rows(config)
     return {**server_settings(rows), "enabled": bool(config.get("enabled")),
+            "suppress_low_share_ratio": suppress_low_share_ratio(config),
             "recipients": json.dumps(rows, ensure_ascii=False, indent=2),
             "test_recipient": str(config.get("test_recipient") or ""), "test_once": False}
 
@@ -133,13 +140,18 @@ def build_form(rows: list[dict], enabled: bool, error: str = "", config: dict | 
     """Build expandable recipient cards using the host's own Vuetify theme."""
     defaults = server_settings(rows, config)
     model: dict[str, Any] = {"enabled": enabled, "recipients": "[]",
-                             "test_recipient": "", "test_once": False, **defaults}
+                             "test_recipient": "", "test_once": False,
+                             "suppress_low_share_ratio": suppress_low_share_ratio(config), **defaults}
     active_count = sum(bool(row.get("enabled", True)) and bool(row.get("events")) for row in rows)
     overview = [
         {"component": "VAlert", "props": {"type": "success" if enabled and active_count else "info",
             "variant": "tonal", "class": "mb-3",
             "text": f"已配置 {len(rows)} 个接收人 · {active_count} 个接收人启用通知 · {'运行中' if enabled and active_count else '已暂停'}"}},
         _field("VSwitch", "enabled", "启用 Bark 消息通知", color="primary", inset=True),
+        _field("VSwitch", "suppress_low_share_ratio", "关闭低分享率提醒",
+               color="primary", inset=True,
+               hint="全局生效，仅过滤站点分享率低预警，其他站点通知正常发送。",
+               **{"persistent-hint": True}),
         {"component": "VCard", "props": {"title": "全局服务器设置", "variant": "outlined", "class": "mb-4"},
          "content": [{"component": "VCardText", "content": [
              _field("VTextField", "default_server", "Bark 服务器地址",

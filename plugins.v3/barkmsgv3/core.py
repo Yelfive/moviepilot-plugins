@@ -96,6 +96,12 @@ def event_keys(message: dict) -> frozenset[str]:
     return frozenset(keys)
 
 
+def is_low_share_ratio_warning(message: dict) -> bool:
+    """Match only MoviePilot's built-in site warning, including prefixed titles."""
+    return ("SiteMessage" in event_keys(message)
+            and "〖站点分享率低预警〗" in str(message.get("title") or ""))
+
+
 def is_forwardable(message: dict, *, route_scope: str | None = None) -> bool:
     """Use the host's actual routing decision, never infer audience from targets."""
     if route_scope not in {"all", "admin"}:
