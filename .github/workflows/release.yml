@@ -21,6 +21,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests/v3/barkmsgv3 -v
+      - run: python3 -m unittest discover -s tests/v3/sixvsearch -v
+      - run: python3 -m unittest discover -s tests/v3/xunleidownloaderv3 -v
       - run: python3 -m unittest discover -s tests -p test_release_plugins.py -v
       - run: python3 scripts/release_plugins.py --dry-run
 

@@ -6,11 +6,13 @@ This implementation uses MoviePilot V3's SDK.
 from __future__ import annotations
 
 from typing import Any
+from threading import Lock
 
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
 from app.sdk.plugin import _PluginBase
 
+from .status_page import status_page
 from .core import Recipient, parse_recipients, select_recipients, accepted_response, is_low_share_ratio_warning
 from .form import build_form, canonical_fallback, normalize_editor, server_settings, stored_rows, suppress_low_share_ratio
 
@@ -20,7 +22,7 @@ class BarkMsgV3(_PluginBase):
     plugin_name = "Bark 消息通知 (V3)"
     plugin_desc = "Bark 通知，支持多个接收人及独立的消息类型。"
     plugin_icon = "Bark_A.png"
-    plugin_version = "1.2.6"
+    plugin_version = "1.2.7"
     plugin_author = "yelfive"
     author_url = "https://github.com/Yelfive"
     plugin_config_prefix = "barkmsgv3_"
@@ -37,6 +39,7 @@ class BarkMsgV3(_PluginBase):
     def init_plugin(self, config: dict | None = None) -> None:
         """Load settings; fail closed on invalid recipient configuration."""
         config = config or {}
+        self._reset_stats()
         self._enabled = False
         self._suppress_low_share_ratio = False
         self._recipients = ()
@@ -80,7 +83,7 @@ class BarkMsgV3(_PluginBase):
             if match is None:
                 logger.warn("Bark V3 未找到测试接收人；取消发送")
                 return
-            self._send(match, "MoviePilot Bark", "Bark V3 通知测试")
+            self._record_result(self._send(match, "MoviePilot Bark", "Bark V3 通知测试"))
 
     def get_state(self) -> bool:
         """Whether any configured recipient is active."""
@@ -100,9 +103,28 @@ class BarkMsgV3(_PluginBase):
         return build_form(self._stored_rows, self._enabled, self._config_error, {**self._server_settings,
                           "suppress_low_share_ratio": self._suppress_low_share_ratio})
 
-    def get_page(self) -> list[dict] | None:
-        """No detail page: opening the plugin should go directly to settings."""
-        pass
+    def _reset_stats(self) -> None:
+        self._stats_lock = Lock()
+        self._stats = {"accepted": 0, "unconfirmed": 0, "filtered": 0}
+
+    def _record_result(self, accepted: bool) -> None:
+        with self._stats_lock:
+            self._stats["accepted" if accepted else "unconfirmed"] += 1
+
+    def get_page(self) -> list[dict]:
+        """Read-only runtime status; never expose recipient identities or secrets."""
+        with self._stats_lock:
+            stats = dict(self._stats)
+        active = [r for r in self._recipients if r.enabled and r.events]
+        status = "配置异常" if self._config_error else "运行中" if self.get_state() else "未启用"
+        color = "warning" if self._config_error else "success" if self.get_state() else "grey"
+        return status_page("Bark · 通知概览", status, color,
+                           [("有效接收人", len(active)), ("已接受发送", stats["accepted"]),
+                            ("未获确认发送", stats["unconfirmed"]), ("过滤低分享率提醒", stats["filtered"])],
+                           [("接收人总数", len(self._recipients)),
+                            ("接收管理员通知", sum(r.receive_admin for r in active)),
+                            ("低分享率过滤", "开启" if self._suppress_low_share_ratio else "关闭")],
+                           "发送统计按接收设备计数，仅统计本次插件加载之后的请求；服务器接受不等于设备已读。点击齿轮修改配置。")
 
     @staticmethod
     def _send(recipient: Recipient, title: str, body: str) -> bool:
@@ -143,13 +165,15 @@ class BarkMsgV3(_PluginBase):
             return
         payload = message.model_dump(exclude={"save_history"})
         if self._suppress_low_share_ratio and is_low_share_ratio_warning(payload):
+            with self._stats_lock:
+                self._stats["filtered"] += 1
             return
         title = str(payload.get("title") or "")
         body = str(payload.get("text") or "")
         if not title and not body:
             return
         for recipient in select_recipients(self._recipients, payload, route_scope=route_scope):
-            self._send(recipient, title, body)
+            self._record_result(self._send(recipient, title, body))
 
     def stop_service(self) -> None:
         """Stop forwarding and release the in-memory configuration."""

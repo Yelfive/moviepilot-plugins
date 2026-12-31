@@ -23,6 +23,7 @@ class HostCallbackTests(unittest.TestCase):
     def setUp(self):
         # Exercise the callback without booting the host or its database.
         self.plugin = BarkMsgV3.__new__(BarkMsgV3)
+        self.plugin._reset_stats()
         self.plugin._enabled = True
         self.plugin._recipients = parse_recipients([
             {"name": "download", "server": "https://example.invalid", "device_key": "a",
@@ -35,6 +36,19 @@ class HostCallbackTests(unittest.TestCase):
         self.forward = self.plugin.get_module()["post_message"]
         self.message = Message(mtype=MessageType.Download, ctype=ContentType.DownloadAdded,
                                title="Synthetic download", text="Offline test")
+
+    def test_status_page_aggregate_only_and_sent_counts(self):
+        import json
+        message = _notification_broadcast_message(self.message,
+                     {"apppush": ("synthetic",)}, [])
+        with patch.object(self.plugin, "_send", side_effect=[True, False]) as send:
+            self.forward(message)
+            page = json.dumps(self.plugin.get_page(), ensure_ascii=False)
+            self.assertEqual(send.call_count, 2)
+        self.assertEqual(self.plugin._stats, {"accepted": 1, "unconfirmed": 1, "filtered": 0})
+        self.assertIn("通知概览", page)
+        self.assertNotIn("example.invalid", page)
+        self.assertNotIn("Synthetic download", page)
 
     def test_host_generated_broadcast_calls_only_matching_recipients(self):
         message = _notification_broadcast_message(self.message,

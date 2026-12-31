@@ -56,3 +56,12 @@ Release 用于版本记录与源码归档；MoviePilot 市场仍按源码安装�
 本地检查：`python3 scripts/release_plugins.py --dry-run`。
 
 插件市场使用 MoviePilot 官方图标文件 `Bark_A.png`，与官方 BarkMsg 插件一致。本仓库备用图标取自 [Bark 官方 iOS 应用图标](https://github.com/Finb/Bark/blob/7030231b189462457c8e2e45b11dd1e89d4fc9aa/Bark/Assets.xcassets/AppIcon.appiconset/bark.png)，MIT 许可见 [icons/BARK-LICENSE.txt](icons/BARK-LICENSE.txt)。此插件为第三方集成，与 Bark 官方无隶属关系。
+
+
+## 6V 资源搜索（实验版）
+
+MoviePilot V3 原生资源搜索扩展。默认关闭；使用前请阅读[插件说明](plugins.v3/sixvsearch/README.md)。
+
+## 迅雷 NAS 下载器（实验版）
+
+MoviePilot V3 独立下载器适配。请阅读[插件说明](plugins.v3/xunleidownloaderv3/README.md)。
